@@ -10,11 +10,11 @@ require_once __DIR__ . '/config/database.php';
 
 // CHECK LOGIN
 if (!isset($_SESSION['user_id'])) {
-    header("Location: " . $base_url . "/login.php");
+    header("Location: {$base_url}/login.php");
     exit;
 }
 
-$user_id = (int)$_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 
 // =====================================
 // REMOVE PRODUCT
@@ -22,16 +22,18 @@ $user_id = (int)$_SESSION['user_id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['remove_product'])) {
 
-    $cart_id = (int)($_POST['cart_id'] ?? 0);
+    $cart_id = (int) ($_POST['cart_id'] ?? 0);
 
     if ($cart_id > 0) {
-        $stmt = $conn->prepare(
-            "DELETE FROM cart_items WHERE id = ? AND user_id = ?"
-        );
+        $stmt = $conn->prepare("
+            DELETE FROM cart_items
+            WHERE id = ? AND user_id = ?
+        ");
+
         $stmt->execute([$cart_id, $user_id]);
     }
 
-    header("Location: " . $base_url . "/cart.php");
+    header("Location: {$base_url}/cart.php");
     exit;
 }
 
@@ -43,8 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_quantity'])) {
 
     header('Content-Type: application/json; charset=utf-8');
 
-    $cart_id = (int)($_POST['cart_id'] ?? 0);
-    $quantity = (int)($_POST['quantity'] ?? 1);
+    $cart_id = (int) ($_POST['cart_id'] ?? 0);
+    $quantity = (int) ($_POST['quantity'] ?? 1);
 
     if ($cart_id <= 0 || $quantity < 1 || $quantity > 99) {
         echo json_encode([
@@ -56,11 +58,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_quantity'])) {
 
     try {
 
-        $stmt = $conn->prepare(
-            "UPDATE cart_items
-             SET quantity = ?, subtotal = price * ?
-             WHERE id = ? AND user_id = ?"
-        );
+        // VERIFY CART ITEM BELONGS TO CUSTOMER
+        $stmt = $conn->prepare("
+            SELECT id
+            FROM cart_items
+            WHERE id = ? AND user_id = ?
+            LIMIT 1
+        ");
+
+        $stmt->execute([$cart_id, $user_id]);
+
+        if (!$stmt->fetchColumn()) {
+            throw new Exception('Cart item not found.');
+        }
+
+        // UPDATE QUANTITY AND SUBTOTAL
+        $stmt = $conn->prepare("
+            UPDATE cart_items
+            SET quantity = ?, subtotal = price * ?
+            WHERE id = ? AND user_id = ?
+        ");
 
         $stmt->execute([
             $quantity,
@@ -69,46 +86,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_quantity'])) {
             $user_id
         ]);
 
-        $stmt = $conn->prepare(
-            "SELECT * FROM cart_items WHERE user_id = ?"
-        );
+        // FETCH UPDATED CART
+        $stmt = $conn->prepare("
+            SELECT *
+            FROM cart_items
+            WHERE user_id = ?
+        ");
 
         $stmt->execute([$user_id]);
+
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $grand_total = 0;
         $cart_count = 0;
 
         foreach ($items as $item) {
-            $grand_total += (float)$item['subtotal'];
-            $cart_count += (int)$item['quantity'];
+            $grand_total += (float) $item['subtotal'];
+            $cart_count += (int) $item['quantity'];
         }
 
-        $stmt = $conn->prepare(
-            "SELECT subtotal FROM cart_items
-             WHERE id = ? AND user_id = ?"
-        );
+        // FETCH UPDATED SUBTOTAL
+        $stmt = $conn->prepare("
+            SELECT subtotal
+            FROM cart_items
+            WHERE id = ? AND user_id = ?
+        ");
 
         $stmt->execute([$cart_id, $user_id]);
+
         $subtotal = $stmt->fetchColumn();
 
         if ($subtotal === false) {
-            throw new Exception('Cart item not found.');
+            throw new Exception('Unable to calculate subtotal.');
         }
 
         echo json_encode([
             'success' => true,
             'quantity' => $quantity,
             'cart_id' => $cart_id,
-            'subtotal' => number_format((float)$subtotal, 2, '.', ''),
+            'subtotal' => number_format((float) $subtotal, 2, '.', ''),
             'grand_total' => number_format($grand_total, 2, '.', ''),
             'total_products' => count($items),
             'cart_count' => $cart_count
         ]);
 
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
 
-        error_log($e->getMessage());
+        error_log('Cart quantity update error: ' . $e->getMessage());
 
         http_response_code(500);
 
@@ -125,11 +149,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_quantity'])) {
 // FETCH CART PRODUCTS
 // =====================================
 
-$stmt = $conn->prepare(
-    "SELECT * FROM cart_items
-     WHERE user_id = ?
-     ORDER BY id DESC"
-);
+$stmt = $conn->prepare("
+    SELECT *
+    FROM cart_items
+    WHERE user_id = ?
+    ORDER BY id DESC
+");
 
 $stmt->execute([$user_id]);
 
@@ -139,8 +164,8 @@ $grand_total = 0;
 $total_quantity = 0;
 
 foreach ($cart_items as $item) {
-    $grand_total += (float)$item['subtotal'];
-    $total_quantity += (int)$item['quantity'];
+    $grand_total += (float) $item['subtotal'];
+    $total_quantity += (int) $item['quantity'];
 }
 
 // HEADER
@@ -375,7 +400,7 @@ include __DIR__ . '/includes/header.php';
 }
 
 /* =====================================
-   PREMIUM ORDER SUMMARY
+   ORDER SUMMARY
 ===================================== */
 
 .cart-summary {
@@ -384,7 +409,7 @@ include __DIR__ . '/includes/header.php';
     border-radius: 10px;
     overflow: hidden;
     height: fit-content;
-    box-shadow: 0 5px 25px rgba(0,0,0,.04);
+    box-shadow: 0 5px 25px rgba(0, 0, 0, .04);
 }
 
 .summary-header {
@@ -582,7 +607,7 @@ include __DIR__ . '/includes/header.php';
     background: #e91e63;
 }
 
-/* RESPONSIVE LAYOUT */
+/* RESPONSIVE */
 
 @media (max-width: 1000px) {
     .cart-layout {
@@ -651,16 +676,22 @@ include __DIR__ . '/includes/header.php';
 
 </style>
 
+<!-- =====================================
+     SHOPPING CART PAGE
+===================================== -->
+
 <main class="cart-page">
 
     <div class="account-layout">
 
+        <!-- SIDEBAR -->
         <?php include __DIR__ . '/sidebar.php'; ?>
 
         <div class="dashboard-content">
 
             <div class="cart-container">
 
+                <!-- PAGE HEADING -->
                 <div class="cart-heading">
 
                     <h1>
@@ -668,7 +699,9 @@ include __DIR__ . '/includes/header.php';
                         My Shopping Cart
                     </h1>
 
-                    <p>Review your selected glasses before checkout.</p>
+                    <p>
+                        Review your selected glasses before checkout.
+                    </p>
 
                 </div>
 
@@ -677,7 +710,6 @@ include __DIR__ . '/includes/header.php';
                     <div class="cart-layout">
 
                         <!-- CART PRODUCTS -->
-
                         <section class="cart-products">
 
                             <h2>
@@ -690,28 +722,34 @@ include __DIR__ . '/includes/header.php';
 
                             <?php foreach ($cart_items as $item): ?>
 
-                                <div class="cart-product"
-                                     id="cart-item-<?= (int)$item['id'] ?>">
+                                <div
+                                    class="cart-product"
+                                    id="cart-item-<?= (int) $item['id'] ?>"
+                                >
 
+                                    <!-- PRODUCT IMAGE -->
                                     <div class="cart-product-image">
 
                                         <img
-                                            src="<?= $base_url ?>/assets/images/g-<?= (int)$item['product_id'] ?>.jpg"
-                                            alt="<?= htmlspecialchars($item['product_name']) ?>"
+                                            src="<?= $base_url ?>/assets/images/g-<?= (int) $item['product_id'] ?>.jpg"
+                                            alt="<?= htmlspecialchars($item['product_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                            onerror="this.onerror=null;this.src='<?= $base_url ?>/assets/images/no-image.jpg';"
                                         >
 
                                     </div>
 
+                                    <!-- PRODUCT DETAILS -->
                                     <div class="cart-product-details">
 
                                         <h3>
-                                            <?= htmlspecialchars($item['product_name']) ?>
+                                            <?= htmlspecialchars($item['product_name'], ENT_QUOTES, 'UTF-8') ?>
                                         </h3>
 
                                         <p class="cart-product-price">
-                                            $<?= number_format((float)$item['price'], 2) ?>
+                                            $<?= number_format((float) $item['price'], 2) ?>
                                         </p>
 
+                                        <!-- QUANTITY CONTROLS -->
                                         <div class="quantity-form">
 
                                             <span>Quantity:</span>
@@ -721,31 +759,32 @@ include __DIR__ . '/includes/header.php';
                                                 <button
                                                     type="button"
                                                     class="quantity-btn minus-btn"
-                                                    data-cart-id="<?= (int)$item['id'] ?>"
-                                                    <?= (int)$item['quantity'] <= 1 ? 'disabled' : '' ?>
+                                                    data-cart-id="<?= (int) $item['id'] ?>"
+                                                    <?= (int) $item['quantity'] <= 1 ? 'disabled' : '' ?>
                                                 >−</button>
 
                                                 <input
                                                     type="number"
                                                     class="quantity-value"
-                                                    id="quantity-<?= (int)$item['id'] ?>"
-                                                    value="<?= (int)$item['quantity'] ?>"
+                                                    id="quantity-<?= (int) $item['id'] ?>"
+                                                    value="<?= (int) $item['quantity'] ?>"
                                                     min="1"
                                                     max="99"
-                                                    data-cart-id="<?= (int)$item['id'] ?>"
+                                                    data-cart-id="<?= (int) $item['id'] ?>"
                                                 >
 
                                                 <button
                                                     type="button"
                                                     class="quantity-btn plus-btn"
-                                                    data-cart-id="<?= (int)$item['id'] ?>"
-                                                    <?= (int)$item['quantity'] >= 99 ? 'disabled' : '' ?>
+                                                    data-cart-id="<?= (int) $item['id'] ?>"
+                                                    <?= (int) $item['quantity'] >= 99 ? 'disabled' : '' ?>
                                                 >+</button>
 
                                             </div>
 
                                         </div>
 
+                                        <!-- REMOVE PRODUCT -->
                                         <form
                                             action="<?= $base_url ?>/cart.php"
                                             method="POST"
@@ -755,7 +794,7 @@ include __DIR__ . '/includes/header.php';
                                             <input
                                                 type="hidden"
                                                 name="cart_id"
-                                                value="<?= (int)$item['id'] ?>"
+                                                value="<?= (int) $item['id'] ?>"
                                             >
 
                                             <button
@@ -772,12 +811,13 @@ include __DIR__ . '/includes/header.php';
 
                                     </div>
 
+                                    <!-- PRODUCT SUBTOTAL -->
                                     <div class="cart-product-subtotal">
 
                                         <span>Subtotal</span>
 
-                                        <h3 id="subtotal-<?= (int)$item['id'] ?>">
-                                            $<?= number_format((float)$item['subtotal'], 2) ?>
+                                        <h3 id="subtotal-<?= (int) $item['id'] ?>">
+                                            $<?= number_format((float) $item['subtotal'], 2) ?>
                                         </h3>
 
                                     </div>
@@ -786,6 +826,7 @@ include __DIR__ . '/includes/header.php';
 
                             <?php endforeach; ?>
 
+                            <!-- CONTINUE SHOPPING -->
                             <a
                                 href="<?= $base_url ?>/index.php#shop"
                                 class="continue-shopping"
@@ -797,14 +838,15 @@ include __DIR__ . '/includes/header.php';
                         </section>
 
                         <!-- ORDER SUMMARY -->
-
                         <aside class="cart-summary">
 
                             <div class="summary-header">
 
                                 <h2>Order Summary</h2>
 
-                                <span><?= count($cart_items) ?> Items</span>
+                                <span>
+                                    <?= count($cart_items) ?> Items
+                                </span>
 
                             </div>
 
@@ -834,12 +876,15 @@ include __DIR__ . '/includes/header.php';
 
                                     <span>Shipping</span>
 
-                                    <span class="free-shipping">FREE</span>
+                                    <span class="free-shipping">
+                                        FREE
+                                    </span>
 
                                 </div>
 
                                 <div class="summary-divider"></div>
 
+                                <!-- GRAND TOTAL -->
                                 <div class="summary-total">
 
                                     <div>
@@ -853,36 +898,19 @@ include __DIR__ . '/includes/header.php';
 
                                 </div>
 
+                                <!-- CHECKOUT -->
                                 <a
                                     href="<?= $base_url ?>/checkout.php"
                                     class="checkout-btn"
                                 >
-
                                     <span>Proceed to Checkout</span>
-
                                     <i class="fa fa-arrow-right"></i>
-
                                 </a>
 
-                                <div class="checkout-security">
+                                
+        
 
-                                    <i class="fa fa-lock"></i>
-
-                                    Secure Checkout
-
-                                </div>
-
-                                <div class="payment-note">
-
-                                    <i class="fa fa-money"></i>
-
-                                    <div>
-
-                                        <strong>Cash on Delivery</strong>
-
-                                        <p>Pay when your glasses arrive.</p>
-
-                                    </div>
+                            
 
                                 </div>
 
@@ -894,19 +922,20 @@ include __DIR__ . '/includes/header.php';
 
                 <?php else: ?>
 
+                    <!-- EMPTY CART -->
                     <div class="empty-cart">
 
                         <i class="fa fa-shopping-bag"></i>
 
                         <h2>Your Shopping Cart Is Empty!</h2>
 
-                        <p>You haven't added any glasses to your cart yet.</p>
+                        <p>
+                            You haven't added any glasses to your cart yet.
+                        </p>
 
                         <a href="<?= $base_url ?>/index.php#shop">
-
                             <i class="fa fa-shopping-cart"></i>
                             Start Shopping
-
                         </a>
 
                     </div>
@@ -934,13 +963,17 @@ document.addEventListener('DOMContentLoaded', function () {
     async function updateQuantity(cartId, newQuantity) {
 
         const quantityInput = document.getElementById('quantity-' + cartId);
-
         const cartItem = document.getElementById('cart-item-' + cartId);
 
-        if (!quantityInput || !cartItem) return;
+        if (!quantityInput || !cartItem) {
+            return;
+        }
 
-        if (!Number.isInteger(newQuantity) || newQuantity < 1 || newQuantity > 99) {
-
+        if (
+            !Number.isInteger(newQuantity) ||
+            newQuantity < 1 ||
+            newQuantity > 99
+        ) {
             alert('Quantity must be between 1 and 99.');
 
             quantityInput.value = quantityInput.dataset.previousValue;
@@ -950,7 +983,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const buttons = cartItem.querySelectorAll('.quantity-btn');
 
-        buttons.forEach(button => button.disabled = true);
+        buttons.forEach(button => {
+            button.disabled = true;
+        });
 
         quantityInput.disabled = true;
 
@@ -980,24 +1015,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 throw new Error(result.message || 'Unable to update cart.');
             }
 
+            // UPDATE QUANTITY
             quantityInput.value = result.quantity;
             quantityInput.dataset.previousValue = result.quantity;
 
+            // UPDATE PRODUCT SUBTOTAL
             document.getElementById('subtotal-' + cartId).textContent =
                 '$' + result.subtotal;
 
+            // UPDATE CART TOTALS
             document.getElementById('grand-total').textContent =
                 '$' + result.grand_total;
 
             document.getElementById('summary-subtotal').textContent =
                 '$' + result.grand_total;
 
+            // UPDATE PRODUCT COUNTS
             document.getElementById('total-products').textContent =
                 result.total_products;
 
             document.getElementById('summary-products').textContent =
                 result.total_products;
 
+            // UPDATE HEADER CART COUNT
             const cartCount = document.getElementById('cart-count');
 
             if (cartCount) {
@@ -1008,6 +1048,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     Number(result.cart_count) > 0 ? 'flex' : 'none';
             }
 
+            // UPDATE QUANTITY BUTTONS
             cartItem.querySelector('.minus-btn').disabled =
                 result.quantity <= 1;
 
@@ -1028,7 +1069,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             buttons.forEach(button => {
 
-                const currentQuantity = parseInt(quantityInput.value);
+                const currentQuantity = parseInt(quantityInput.value, 10);
 
                 if (button.classList.contains('minus-btn')) {
                     button.disabled = currentQuantity <= 1;
@@ -1045,7 +1086,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // PLUS AND MINUS BUTTONS
-
     document.querySelectorAll('.quantity-btn').forEach(button => {
 
         button.addEventListener('click', function () {
@@ -1056,7 +1096,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 'quantity-' + cartId
             );
 
-            const currentQuantity = parseInt(quantityInput.value);
+            const currentQuantity = parseInt(quantityInput.value, 10);
 
             let newQuantity = currentQuantity;
 
@@ -1075,7 +1115,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // MANUAL QUANTITY INPUT
-
     document.querySelectorAll('.quantity-value').forEach(input => {
 
         input.dataset.previousValue = input.value;
@@ -1084,7 +1123,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             updateQuantity(
                 this.dataset.cartId,
-                parseInt(this.value)
+                parseInt(this.value, 10)
             );
 
         });

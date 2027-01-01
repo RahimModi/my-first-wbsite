@@ -7,21 +7,55 @@ if (session_status() === PHP_SESSION_NONE) {
 
 $current_page = basename($_SERVER['PHP_SELF']);
 
+$user_id = $_SESSION['user_id'] ?? 0;
+
+$sidebarImage = null;
+
+// Get user's profile picture
+if ($user_id && isset($conn)) {
+
+    $stmt = $conn->prepare(
+        "SELECT profile_image FROM users WHERE id = ?"
+    );
+
+    $stmt->execute([$user_id]);
+
+    $sidebarUser = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!empty($sidebarUser['profile_image'])) {
+        $sidebarImage = $base_url . '/' .
+            htmlspecialchars($sidebarUser['profile_image'], ENT_QUOTES, 'UTF-8');
+    }
+}
+
 ?>
 
 <aside class="account-sidebar">
 
     <!-- USER INFORMATION -->
     <div class="sidebar-user">
-        <i class="fa fa-user-circle"></i>
+
+        <?php if ($sidebarImage): ?>
+
+            <img src="<?= $sidebarImage ?>"
+                 alt="Profile Picture"
+                 class="sidebar-profile-image">
+
+        <?php else: ?>
+
+            <i class="fa fa-user-circle sidebar-default-icon"></i>
+
+        <?php endif; ?>
 
         <div>
             <h3>My Account</h3>
+
             <p>
                 Welcome,
                 <?= htmlspecialchars($_SESSION['user_name'] ?? 'User', ENT_QUOTES, 'UTF-8') ?>
             </p>
         </div>
+
     </div>
 
     <!-- SIDEBAR MENU -->
@@ -67,10 +101,12 @@ $current_page = basename($_SERVER['PHP_SELF']);
 
     <!-- LOGOUT -->
     <div class="sidebar-logout">
+
         <a href="<?= $base_url ?>/logout.php">
             <i class="fa fa-sign-out"></i>
             <span>Logout</span>
         </a>
+
     </div>
 
 </aside>
