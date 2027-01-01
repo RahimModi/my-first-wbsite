@@ -21,58 +21,16 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// FETCH ORDERS
-$order_stmt = $conn->prepare("
-    SELECT *
-    FROM orders
-    WHERE user_id = ?
-    ORDER BY created_at DESC
-");
-
-$order_stmt->execute([$user_id]);
-$orders = $order_stmt->fetchAll(PDO::FETCH_ASSOC);
-
-// FETCH ORDER ITEMS
-foreach ($orders as $key => $order) {
-
-    $item_stmt = $conn->prepare("
-        SELECT *
-        FROM order_items
-        WHERE order_id = ?
-        ORDER BY id ASC
-    ");
-
-    $item_stmt->execute([(int) $order['id']]);
-
-    $orders[$key]['items'] = $item_stmt->fetchAll(PDO::FETCH_ASSOC);
+// HELPER FUNCTIONS
+function e($value) {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
-// ORDER STATISTICS
-$total_orders = count($orders);
-$processing_orders = 0;
-$delivered_orders = 0;
-$cancelled_orders = 0;
-
-foreach ($orders as $order) {
-
-    $status = strtolower(trim($order['order_status'] ?? 'pending'));
-
-    if (in_array($status, ['pending', 'confirmed', 'processing', 'shipped'])) {
-        $processing_orders++;
-    }
-
-    if ($status === 'delivered') {
-        $delivered_orders++;
-    }
-
-    if ($status === 'cancelled') {
-        $cancelled_orders++;
-    }
+function formatPrice($amount) {
+    return '$' . number_format((float) $amount, 2);
 }
 
-// STATUS CLASS
 function getOrderStatusClass($status) {
-
     $status = strtolower(trim($status));
 
     $classes = [
@@ -87,9 +45,7 @@ function getOrderStatusClass($status) {
     return $classes[$status] ?? 'pending';
 }
 
-// CAN CANCEL ORDER
 function canCancelOrder($status) {
-
     return in_array(
         strtolower(trim($status)),
         ['pending', 'confirmed', 'processing'],
@@ -97,14 +53,72 @@ function canCancelOrder($status) {
     );
 }
 
+// FETCH ORDERS
+$order_stmt = $conn->prepare("
+    SELECT *
+    FROM orders
+    WHERE user_id = ?
+    ORDER BY created_at DESC
+");
+
+$order_stmt->execute([$user_id]);
+$orders = $order_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// FETCH ORDER ITEMS
+$item_stmt = $conn->prepare("
+    SELECT *
+    FROM order_items
+    WHERE order_id = ?
+    ORDER BY id ASC
+");
+
+foreach ($orders as $key => $order) {
+    $item_stmt->execute([(int) $order['id']]);
+    $orders[$key]['items'] = $item_stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// ORDER STATISTICS
+$total_orders = count($orders);
+$processing_orders = 0;
+$delivered_orders = 0;
+$cancelled_orders = 0;
+
+foreach ($orders as $order) {
+
+    $status = strtolower(trim($order['order_status'] ?? 'pending'));
+
+    if (in_array($status, ['pending', 'confirmed', 'processing', 'shipped'], true)) {
+        $processing_orders++;
+    }
+
+    if ($status === 'delivered') {
+        $delivered_orders++;
+    }
+
+    if ($status === 'cancelled') {
+        $cancelled_orders++;
+    }
+}
+
+// CANCELLATION MESSAGE
+$order_message = $_SESSION['order_message'] ?? null;
+unset($_SESSION['order_message']);
+
+// HEADER
 require_once __DIR__ . '/includes/header.php';
 
 ?>
 
-<link rel="stylesheet" href="<?= $base_url ?>/assets/css/style.css?v=6">
+<!-- FONT AWESOME ICONS -->
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+
+<!-- PAGE CSS -->
+<link rel="stylesheet" href="<?= $base_url ?>/assets/css/style.css?v=9">
 
 <div class="account-layout my-orders-page">
 
+    <!-- SIDEBAR -->
     <?php require_once __DIR__ . '/sidebar.php'; ?>
 
     <main class="dashboard-content">
@@ -127,59 +141,62 @@ require_once __DIR__ . '/includes/header.php';
 
             </div>
 
+            <!-- CANCELLATION MESSAGE -->
+            <?php if (!empty($order_message)): ?>
+
+                <div class="order-alert <?= e($order_message['type'] ?? 'error') ?>">
+
+                    <i class="fa <?= ($order_message['type'] ?? '') === 'success'
+                        ? 'fa-check-circle'
+                        : 'fa-exclamation-circle' ?>"></i>
+
+                    <?= e($order_message['text'] ?? '') ?>
+
+                </div>
+
+            <?php endif; ?>
+
             <!-- STATISTICS -->
             <div class="orders-stats">
 
                 <div class="order-stat-card">
-
                     <div class="order-stat-icon total">
                         <i class="fa fa-shopping-bag"></i>
                     </div>
-
                     <div>
                         <span>Total Orders</span>
                         <h2><?= $total_orders ?></h2>
                     </div>
-
                 </div>
 
                 <div class="order-stat-card">
-
                     <div class="order-stat-icon processing">
                         <i class="fa fa-clock-o"></i>
                     </div>
-
                     <div>
                         <span>In Progress</span>
                         <h2><?= $processing_orders ?></h2>
                     </div>
-
                 </div>
 
                 <div class="order-stat-card">
-
                     <div class="order-stat-icon delivered">
                         <i class="fa fa-check-circle"></i>
                     </div>
-
                     <div>
                         <span>Delivered</span>
                         <h2><?= $delivered_orders ?></h2>
                     </div>
-
                 </div>
 
                 <div class="order-stat-card">
-
                     <div class="order-stat-icon cancelled">
                         <i class="fa fa-times-circle"></i>
                     </div>
-
                     <div>
                         <span>Cancelled</span>
                         <h2><?= $cancelled_orders ?></h2>
                     </div>
-
                 </div>
 
             </div>
@@ -198,6 +215,7 @@ require_once __DIR__ . '/includes/header.php';
 
             </div>
 
+            <!-- ORDER LIST -->
             <?php if (!empty($orders)): ?>
 
                 <div class="orders-list">
@@ -235,20 +253,17 @@ require_once __DIR__ . '/includes/header.php';
                                 <div class="new-order-date">
                                     <span>ORDER PLACED</span>
                                     <p>
-                                        <?= date(
-                                            'd M Y',
-                                            strtotime($order['created_at'])
-                                        ) ?>
+                                        <?= !empty($order['created_at'])
+                                            ? date('d M Y', strtotime($order['created_at']))
+                                            : 'N/A' ?>
                                     </p>
                                 </div>
 
                                 <div class="new-order-status">
-
-                                    <span class="new-status <?= $status_class ?>">
+                                    <span class="new-status <?= e($status_class) ?>">
                                         <i class="fa fa-circle"></i>
-                                        <?= htmlspecialchars(ucwords($status)) ?>
+                                        <?= e(ucwords($status)) ?>
                                     </span>
-
                                 </div>
 
                             </div>
@@ -266,7 +281,7 @@ require_once __DIR__ . '/includes/header.php';
 
                                                 <img
                                                     src="<?= $base_url ?>/assets/images/g-<?= (int) $item['product_id'] ?>.jpg"
-                                                    alt="<?= htmlspecialchars($item['product_name']) ?>"
+                                                    alt="<?= e($item['product_name']) ?>"
                                                     onerror="this.onerror=null;this.src='<?= $base_url ?>/assets/images/no-image.jpg';"
                                                 >
 
@@ -274,9 +289,7 @@ require_once __DIR__ . '/includes/header.php';
 
                                             <div class="new-product-info">
 
-                                                <h3>
-                                                    <?= htmlspecialchars($item['product_name']) ?>
-                                                </h3>
+                                                <h3><?= e($item['product_name']) ?></h3>
 
                                                 <p>
                                                     Quantity:
@@ -285,7 +298,7 @@ require_once __DIR__ . '/includes/header.php';
 
                                                 <span>
                                                     Unit Price:
-                                                    $<?= number_format((float) $item['price'], 2) ?>
+                                                    <?= formatPrice($item['price']) ?>
                                                 </span>
 
                                             </div>
@@ -295,7 +308,7 @@ require_once __DIR__ . '/includes/header.php';
                                                 <span>Subtotal</span>
 
                                                 <strong>
-                                                    $<?= number_format((float) $item['subtotal'], 2) ?>
+                                                    <?= formatPrice($item['subtotal']) ?>
                                                 </strong>
 
                                             </div>
@@ -326,13 +339,13 @@ require_once __DIR__ . '/includes/header.php';
 
                                     <div>
                                         <i class="fa fa-credit-card"></i>
-                                        <?= htmlspecialchars($order['payment_method'] ?? 'COD') ?>
+                                        <?= e($order['payment_method'] ?? 'COD') ?>
                                     </div>
 
                                     <div>
                                         <i class="fa fa-money"></i>
                                         Payment:
-                                        <?= htmlspecialchars($order['payment_status'] ?? 'Pending') ?>
+                                        <?= e($order['payment_status'] ?? 'Pending') ?>
                                     </div>
 
                                 </div>
@@ -342,7 +355,7 @@ require_once __DIR__ . '/includes/header.php';
                                     <div>
                                         <span>Order Total</span>
                                         <h2>
-                                            $<?= number_format((float) $order['total_amount'], 2) ?>
+                                            <?= formatPrice($order['total_amount']) ?>
                                         </h2>
                                     </div>
 
@@ -355,10 +368,11 @@ require_once __DIR__ . '/includes/header.php';
 
                                 <a
                                     href="<?= $base_url ?>/track_order.php?order_id=<?= (int) $order['id'] ?>"
-                                    class="order-track-btn"
-                                >
+                                    class="order-track-btn">
+
                                     <i class="fa fa-map-marker"></i>
                                     Track Order
+
                                 </a>
 
                                 <?php if ($can_cancel): ?>
@@ -366,27 +380,25 @@ require_once __DIR__ . '/includes/header.php';
                                     <form
                                         action="<?= $base_url ?>/cancel_order.php"
                                         method="POST"
-                                        onsubmit="return confirm('Are you sure you want to cancel this order?');"
-                                    >
+                                        onsubmit="return confirm('Are you sure you want to cancel this order?');">
 
                                         <input
                                             type="hidden"
                                             name="order_id"
-                                            value="<?= (int) $order['id'] ?>"
-                                        >
+                                            value="<?= (int) $order['id'] ?>">
 
                                         <input
                                             type="hidden"
                                             name="csrf_token"
-                                            value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
-                                        >
+                                            value="<?= e($_SESSION['csrf_token']) ?>">
 
                                         <button
                                             type="submit"
-                                            class="order-cancel-btn"
-                                        >
+                                            class="order-cancel-btn">
+
                                             <i class="fa fa-times-circle"></i>
                                             Cancel Order
+
                                         </button>
 
                                     </form>
@@ -411,56 +423,39 @@ require_once __DIR__ . '/includes/header.php';
 
                                         <div>
                                             <span>Customer Name</span>
-                                            <strong>
-                                                <?= htmlspecialchars($order['full_name'] ?? '') ?>
-                                            </strong>
+                                            <strong><?= e($order['full_name'] ?? '') ?></strong>
                                         </div>
 
                                         <div>
                                             <span>Email Address</span>
-                                            <strong>
-                                                <?= htmlspecialchars($order['email'] ?? '') ?>
-                                            </strong>
+                                            <strong><?= e($order['email'] ?? '') ?></strong>
                                         </div>
 
                                         <div>
                                             <span>Phone Number</span>
-                                            <strong>
-                                                <?= htmlspecialchars($order['phone'] ?? '') ?>
-                                            </strong>
+                                            <strong><?= e($order['phone'] ?? '') ?></strong>
                                         </div>
 
                                         <div>
                                             <span>City</span>
-                                            <strong>
-                                                <?= htmlspecialchars($order['city'] ?? '') ?>
-                                            </strong>
+                                            <strong><?= e($order['city'] ?? '') ?></strong>
                                         </div>
 
                                         <div>
                                             <span>State</span>
-                                            <strong>
-                                                <?= htmlspecialchars($order['state'] ?? '') ?>
-                                            </strong>
+                                            <strong><?= e($order['state'] ?? '') ?></strong>
                                         </div>
 
                                         <div>
                                             <span>Pincode</span>
-                                            <strong>
-                                                <?= htmlspecialchars($order['pincode'] ?? '') ?>
-                                            </strong>
+                                            <strong><?= e($order['pincode'] ?? '') ?></strong>
                                         </div>
 
                                     </div>
 
                                     <div class="delivery-address">
-
                                         <span>Delivery Address</span>
-
-                                        <strong>
-                                            <?= htmlspecialchars($order['address'] ?? '') ?>
-                                        </strong>
-
+                                        <strong><?= e($order['address'] ?? '') ?></strong>
                                     </div>
 
                                 </div>

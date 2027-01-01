@@ -11,6 +11,7 @@ $current_page = basename($_SERVER['PHP_SELF']);
 
 <aside class="account-sidebar">
 
+    <!-- USER INFORMATION -->
     <div class="sidebar-user">
         <i class="fa fa-user-circle"></i>
 
@@ -18,11 +19,12 @@ $current_page = basename($_SERVER['PHP_SELF']);
             <h3>My Account</h3>
             <p>
                 Welcome,
-                <?= htmlspecialchars($_SESSION['user_name'] ?? 'User') ?>
+                <?= htmlspecialchars($_SESSION['user_name'] ?? 'User', ENT_QUOTES, 'UTF-8') ?>
             </p>
         </div>
     </div>
 
+    <!-- SIDEBAR MENU -->
     <div class="sidebar-menu">
 
         <a href="<?= $base_url ?>/dashboard.php"
@@ -43,17 +45,18 @@ $current_page = basename($_SERVER['PHP_SELF']);
             <span>My Cart</span>
         </a>
 
-        <!-- WISHLIST -->
         <a href="<?= $base_url ?>/wishlist.php"
            class="<?= $current_page === 'wishlist.php' ? 'active' : '' ?>">
             <i class="fa fa-heart"></i>
             <span>My Wishlist</span>
         </a>
+
         <a href="<?= $base_url ?>/my_orders.php"
-                class="<?= basename($_SERVER['PHP_SELF']) == 'my_orders.php' ? 'active' : '' ?>">
-                         <i class="fa fa-shopping-bag"></i>
-                             <span>My Orders</span>
+           class="<?= $current_page === 'my_orders.php' ? 'active' : '' ?>">
+            <i class="fa fa-shopping-bag"></i>
+            <span>My Orders</span>
         </a>
+
         <a href="<?= $base_url ?>/change_password.php"
            class="<?= $current_page === 'change_password.php' ? 'active' : '' ?>">
             <i class="fa fa-lock"></i>
@@ -62,6 +65,7 @@ $current_page = basename($_SERVER['PHP_SELF']);
 
     </div>
 
+    <!-- LOGOUT -->
     <div class="sidebar-logout">
         <a href="<?= $base_url ?>/logout.php">
             <i class="fa fa-sign-out"></i>
