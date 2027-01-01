@@ -56,6 +56,14 @@ CREATE TABLE orders (
     payment_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
     order_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+    ALTER TABLE orders
+ADD COLUMN cancellation_reason VARCHAR(255) NULL,
+ADD COLUMN cancelled_at DATETIME NULL,
+ADD COLUMN tracking_number VARCHAR(100) NULL,
+ADD COLUMN shipped_at DATETIME NULL,
+ADD COLUMN delivered_at DATETIME NULL;
+
 );
 
 CREATE TABLE order_items (
@@ -67,3 +75,4 @@ CREATE TABLE order_items (
     quantity INT NOT NULL,
     subtotal DECIMAL(10,2) NOT NULL
 );
+

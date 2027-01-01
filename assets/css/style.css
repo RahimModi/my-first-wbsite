@@ -3427,3 +3427,69 @@ body:has(> form input[name="email"]) button {
         gap: 18px;
     }
 }
+
+
+/* ORDER ACTION BUTTONS */
+
+.order-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 24px;
+    border-top: 1px solid #eeeeee;
+    flex-wrap: wrap;
+}
+
+.order-actions form {
+    margin: 0;
+}
+
+.order-track-btn,
+.order-cancel-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 20px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.3s ease;
+    text-decoration: none;
+}
+
+.order-track-btn {
+    background: #171717;
+    color: #ffffff;
+    border: 1px solid #171717;
+}
+
+.order-track-btn:hover {
+    background: #333333;
+    color: #ffffff;
+}
+
+.order-cancel-btn {
+    background: #fff4f4;
+    color: #d93636;
+    border: 1px solid #ffdada;
+}
+
+.order-cancel-btn:hover {
+    background: #d93636;
+    color: #ffffff;
+    border-color: #d93636;
+}
+
+@media (max-width: 576px) {
+    .order-actions {
+        padding: 15px;
+    }
+
+    .order-track-btn,
+    .order-cancel-btn {
+        flex: 1;
+        padding: 10px;
+    }
+}

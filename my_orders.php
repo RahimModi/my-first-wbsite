@@ -16,6 +16,11 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = (int) $_SESSION['user_id'];
 
+// CSRF TOKEN
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 // FETCH ORDERS
 $order_stmt = $conn->prepare("
     SELECT *
@@ -37,7 +42,7 @@ foreach ($orders as $key => $order) {
         ORDER BY id ASC
     ");
 
-    $item_stmt->execute([$order['id']]);
+    $item_stmt->execute([(int) $order['id']]);
 
     $orders[$key]['items'] = $item_stmt->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -46,6 +51,7 @@ foreach ($orders as $key => $order) {
 $total_orders = count($orders);
 $processing_orders = 0;
 $delivered_orders = 0;
+$cancelled_orders = 0;
 
 foreach ($orders as $order) {
 
@@ -58,6 +64,10 @@ foreach ($orders as $order) {
     if ($status === 'delivered') {
         $delivered_orders++;
     }
+
+    if ($status === 'cancelled') {
+        $cancelled_orders++;
+    }
 }
 
 // STATUS CLASS
@@ -65,21 +75,33 @@ function getOrderStatusClass($status) {
 
     $status = strtolower(trim($status));
 
-    if ($status === 'delivered') return 'delivered';
-    if ($status === 'shipped') return 'shipped';
-    if ($status === 'confirmed') return 'confirmed';
-    if ($status === 'cancelled') return 'cancelled';
-    if ($status === 'processing') return 'processing';
+    $classes = [
+        'delivered' => 'delivered',
+        'shipped' => 'shipped',
+        'confirmed' => 'confirmed',
+        'cancelled' => 'cancelled',
+        'processing' => 'processing',
+        'pending' => 'pending'
+    ];
 
-    return 'pending';
+    return $classes[$status] ?? 'pending';
+}
+
+// CAN CANCEL ORDER
+function canCancelOrder($status) {
+
+    return in_array(
+        strtolower(trim($status)),
+        ['pending', 'confirmed', 'processing'],
+        true
+    );
 }
 
 require_once __DIR__ . '/includes/header.php';
 
 ?>
 
-<!-- MY ORDERS PAGE CSS -->
-<link rel="stylesheet" href="<?= $base_url ?>/assets/css/style.css?v=5">
+<link rel="stylesheet" href="<?= $base_url ?>/assets/css/style.css?v=6">
 
 <div class="account-layout my-orders-page">
 
@@ -105,7 +127,7 @@ require_once __DIR__ . '/includes/header.php';
 
             </div>
 
-            <!-- ORDER STATISTICS -->
+            <!-- STATISTICS -->
             <div class="orders-stats">
 
                 <div class="order-stat-card">
@@ -147,14 +169,27 @@ require_once __DIR__ . '/includes/header.php';
 
                 </div>
 
+                <div class="order-stat-card">
+
+                    <div class="order-stat-icon cancelled">
+                        <i class="fa fa-times-circle"></i>
+                    </div>
+
+                    <div>
+                        <span>Cancelled</span>
+                        <h2><?= $cancelled_orders ?></h2>
+                    </div>
+
+                </div>
+
             </div>
 
-            <!-- ORDER LIST -->
+            <!-- ORDER HEADING -->
             <div class="orders-section-heading">
 
                 <div>
                     <h2>Your Purchases</h2>
-                    <p>All your orders in one place.</p>
+                    <p>All your current and previous orders.</p>
                 </div>
 
                 <span class="orders-count">
@@ -172,20 +207,24 @@ require_once __DIR__ . '/includes/header.php';
                         <?php
 
                         $status = strtolower(trim($order['order_status'] ?? 'pending'));
+
                         $status_class = getOrderStatusClass($status);
 
                         $items = $order['items'];
+
                         $item_count = 0;
 
                         foreach ($items as $item) {
                             $item_count += (int) $item['quantity'];
                         }
 
+                        $can_cancel = canCancelOrder($status);
+
                         ?>
 
                         <article class="new-order-card">
 
-                            <!-- CARD HEADER -->
+                            <!-- ORDER HEADER -->
                             <div class="new-order-header">
 
                                 <div class="new-order-id">
@@ -240,7 +279,8 @@ require_once __DIR__ . '/includes/header.php';
                                                 </h3>
 
                                                 <p>
-                                                    Quantity: <?= (int) $item['quantity'] ?>
+                                                    Quantity:
+                                                    <?= (int) $item['quantity'] ?>
                                                 </p>
 
                                                 <span>
@@ -274,7 +314,7 @@ require_once __DIR__ . '/includes/header.php';
 
                             </div>
 
-                            <!-- CARD FOOTER -->
+                            <!-- ORDER FOOTER -->
                             <div class="new-order-footer">
 
                                 <div class="new-order-info">
@@ -310,7 +350,52 @@ require_once __DIR__ . '/includes/header.php';
 
                             </div>
 
-                            <!-- EXPANDABLE DETAILS -->
+                            <!-- ACTION BUTTONS -->
+                            <div class="order-actions">
+
+                                <a
+                                    href="<?= $base_url ?>/track_order.php?order_id=<?= (int) $order['id'] ?>"
+                                    class="order-track-btn"
+                                >
+                                    <i class="fa fa-map-marker"></i>
+                                    Track Order
+                                </a>
+
+                                <?php if ($can_cancel): ?>
+
+                                    <form
+                                        action="<?= $base_url ?>/cancel_order.php"
+                                        method="POST"
+                                        onsubmit="return confirm('Are you sure you want to cancel this order?');"
+                                    >
+
+                                        <input
+                                            type="hidden"
+                                            name="order_id"
+                                            value="<?= (int) $order['id'] ?>"
+                                        >
+
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="order-cancel-btn"
+                                        >
+                                            <i class="fa fa-times-circle"></i>
+                                            Cancel Order
+                                        </button>
+
+                                    </form>
+
+                                <?php endif; ?>
+
+                            </div>
+
+                            <!-- ORDER DETAILS -->
                             <details class="order-details">
 
                                 <summary>
@@ -401,7 +486,8 @@ require_once __DIR__ . '/includes/header.php';
 
                     <p>
                         You haven't placed any orders yet.
-                        Discover our collection and find glasses that match your style.
+                        Discover our collection and find glasses
+                        that match your style.
                     </p>
 
                     <a href="<?= $base_url ?>/index.php">
