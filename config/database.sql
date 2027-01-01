@@ -1,0 +1,69 @@
+CREATE TABLE IF NOT EXISTS form_submissions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    form_type VARCHAR(20) NOT NULL,
+    name VARCHAR(100) DEFAULT NULL,
+    phone VARCHAR(20) DEFAULT NULL,
+    email VARCHAR(255) NOT NULL,
+    message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE DATABASE sglasses_db;
+
+USE sglasses_db;
+
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ALTER TABLE users
+ADD COLUMN address VARCHAR(255) DEFAULT NULL,
+ADD COLUMN city VARCHAR(100) DEFAULT NULL,
+ADD COLUMN pincode VARCHAR(20) DEFAULT NULL,
+ADD COLUMN country VARCHAR(100) DEFAULT NULL,
+ADD COLUMN mobile VARCHAR(20) DEFAULT NULL;
+);
+CREATE TABLE wishlist (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    product_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE KEY unique_wishlist (user_id, product_id),
+
+    FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE
+);
+
+
+
+
+CREATE TABLE orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    full_name VARCHAR(100) NOT NULL,
+    email VARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    address VARCHAR(255) NOT NULL,
+    city VARCHAR(100) NOT NULL,
+    state VARCHAR(100) NOT NULL,
+    pincode VARCHAR(20) NOT NULL,
+    country VARCHAR(100) DEFAULT 'India',
+    total_amount DECIMAL(10,2) NOT NULL,
+    payment_method VARCHAR(30) NOT NULL DEFAULT 'COD',
+    payment_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    order_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE order_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL,
+    product_id INT NOT NULL,
+    product_name VARCHAR(255) NOT NULL,
+    price DECIMAL(10,2) NOT NULL,
+    quantity INT NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL
+);
